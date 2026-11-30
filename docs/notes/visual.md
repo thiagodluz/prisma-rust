@@ -34,6 +34,17 @@ Cenas: `inicio`, `selecionada`, `dica`, `troca`, `limpando`, `queda`, `nivel`, `
 Referências: `docs/notes/ref/js-novo.jpg` (JS) e `docs/notes/ref/rust-m4.png` (Rust antes).
 O aviso de áudio no terminal ("Can't open PCM device") é esperado aqui e não impede a foto.
 
+## Imagens do README (`docs/img/`)
+
+Todas saem de fotos em `1080x2400`; refazer quando o visual mudar:
+
+- `capturas.jpg` junta as cenas `nivel`, `particulas-raio` e `recordes`: cada uma cortada de y 180
+  a 2160 (tira o vazio de cima e de baixo), reduzida para 380 px de largura, com cantos
+  arredondados, sobre um degradê escuro.
+- `pulso.jpg`, `raio.jpg`, `espectro.jpg` e `supernova.jpg` são só o tabuleiro das cenas
+  `particulas-pulso`, `-raio`, `-espectro` e `-supernova`: corte de (30, 695) a (1050, 1715),
+  reduzido para 420×420.
+
 ## O que só o celular confirma
 
 - A **foto de fundo em JPEG** decodificando no Android (a crate `image` ganhou o leitor de JPEG);
