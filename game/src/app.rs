@@ -12,6 +12,7 @@ use crate::fundo::Desejado;
 use crate::input::{casa_em, Acao, Evento, Gestos};
 use crate::layout::{Rect, TelaJogo, TelaSom};
 use crate::linha::{montar, Passo, Reprodutor};
+use crate::pressao::Pressao;
 use crate::preferencias::{estado_da_respiracao, Canal, EstadoRespiracao, Intensidade, Preferencias};
 use crate::salvar::{Origem, Salvador};
 use crate::vibracao::{toque_da_jogada, Toque};
@@ -414,6 +415,8 @@ pub struct App {
     classico: Game,
     modo: Mode,
     gestos: Gestos,
+    /// O botão que o dedo afundou (só visual).
+    pressao: Pressao,
     animacao: Option<EmAndamento>,
     dica: Option<Temporizado<(usize, usize)>>,
     ganho: Option<Temporizado<u64>>,
@@ -548,6 +551,7 @@ impl App {
             ferramentas_liberadas: false,
             toques_na_versao: 0,
             desde_o_toque_ms: 0.0,
+            pressao: Pressao::default(),
             pontos_escolhidos: PONTOS_INICIAIS,
             nivel_escolhido: NIVEL_INICIAL,
             escolhendo: None,
@@ -635,6 +639,16 @@ impl App {
     /// Um evento do dedo (ou do mouse). O botão responde assim que o dedo encosta; o
     /// tabuleiro, quando o dedo solta (ver `input`).
     pub fn tocar(&mut self, evento: Evento, tela: &TelaJogo) {
+        // O efeito de botão afundado é só visual: vale para qualquer tela, antes de tudo.
+        match evento {
+            Evento::Baixo { x, y } => {
+                if let Some((_, area)) = self.botoes_visiveis(tela).into_iter().find(|(_, area)| area.contem(x, y)) {
+                    self.pressao.apertar(area);
+                }
+            }
+            Evento::Cima { .. } | Evento::Cancelar => self.pressao.soltar(),
+            Evento::Mover { .. } => {}
+        }
         // Com uma folha aberta, só ela reage: o tabuleiro, as abas e os botões ficam "tampados".
         if self.folha.is_some() {
             self.tocar_na_folha(evento, tela);
@@ -812,6 +826,11 @@ impl App {
         }
         botoes.push((Botao::NovoJogo, tela.botao_novo_jogo));
         botoes
+    }
+
+    /// O botão que o dedo afundou, e a escala dele agora.
+    pub fn botao_afundado(&self) -> Option<(Rect, f32)> {
+        self.pressao.atual()
     }
 
     /// Qual botão existe no ponto (`x`, `y`)? Só conta quem está visível agora.
@@ -1472,6 +1491,7 @@ impl App {
     /// Tempo inválido conta como zero; tempo enorme termina tudo de uma vez.
     pub fn avancar(&mut self, dt_ms: f32) {
         let dt = if dt_ms.is_nan() || dt_ms < 0.0 { 0.0 } else { dt_ms };
+        self.pressao.avancar(dt);
         passar_tempo(&mut self.dica, dt);
         passar_tempo(&mut self.ganho, dt);
         passar_tempo(&mut self.aviso, dt);
@@ -2496,6 +2516,36 @@ mod tests {
 
     fn meio(retangulo: Rect) -> (f32, f32) {
         (retangulo.x + retangulo.w / 2.0, retangulo.y + retangulo.h / 2.0)
+    }
+
+    #[test]
+    fn botao_afunda_com_o_dedo_e_volta_depois_de_solto() {
+        let mut app = App::com_sementes(7, 9);
+        let tela = tela();
+        let (x, y) = meio(tela.botao_dica);
+        app.tocar(Evento::Baixo { x, y }, &tela);
+        assert_eq!(app.botao_afundado(), Some((tela.botao_dica, crate::pressao::ESCALA_APERTADO)));
+        app.tocar(Evento::Cima { x, y }, &tela);
+        app.avancar(300.0);
+        assert_eq!(app.botao_afundado(), None);
+    }
+
+    #[test]
+    fn toque_no_tabuleiro_nao_afunda_botao() {
+        let mut app = App::com_sementes(7, 9);
+        tocar_casa(&mut app, 0);
+        assert_eq!(app.botao_afundado(), None);
+    }
+
+    #[test]
+    fn toque_cancelado_solta_o_botao() {
+        let mut app = App::com_sementes(7, 9);
+        let tela = tela();
+        let (x, y) = meio(tela.botao_som);
+        app.tocar(Evento::Baixo { x, y }, &tela);
+        app.tocar(Evento::Cancelar, &tela);
+        app.avancar(300.0);
+        assert_eq!(app.botao_afundado(), None);
     }
 
     /// Aperta um botão como o dedo faria: encosta no meio dele e solta.
