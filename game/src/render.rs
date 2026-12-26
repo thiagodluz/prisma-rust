@@ -459,6 +459,25 @@ fn desenhar_botao(area: layout::Rect, rotulo: &str, tamanho: f32) {
 
 // ---- Tela de jogo ------------------------------------------------------------------------------
 
+thread_local! {
+    /// O botão que o dedo afundou neste quadro (ver `pressao`), guardado aqui para não precisar
+    /// passar por todas as funções de desenho.
+    static AFUNDADO: std::cell::Cell<Option<(Rect, f32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// Onde desenhar o botão que mora em `area`: encolhido em volta do meio, se o dedo o afundou.
+fn afundar(area: Rect) -> Rect {
+    match AFUNDADO.get() {
+        Some((apertado, escala)) if apertado == area => Rect {
+            x: area.x + area.w * (1.0 - escala) / 2.0,
+            y: area.y + area.h * (1.0 - escala) / 2.0,
+            w: area.w * escala,
+            h: area.h * escala,
+        },
+        _ => area,
+    }
+}
+
 /// A mesma cor com a opacidade multiplicada por `alfa` (de 0 a 1).
 fn com_alfa(cor: Color, alfa: f32) -> Color {
     Color::new(cor.r, cor.g, cor.b, cor.a * alfa.clamp(0.0, 1.0))
@@ -531,6 +550,8 @@ fn escrever_espacado(texto: &str, area: Rect, tamanho: f32, cor: Color, alinhame
 /// (a ação que a tela espera); `ativo` falso apaga o botão.
 fn botao_da_tela(formas: &Formas, area: Rect, rotulo: &str, tamanho: f32, principal: bool, ativo: bool) {
     let alfa = if ativo { 1.0 } else { 0.4 };
+    // Botão apagado não reage ao dedo.
+    let area = if ativo { afundar(area) } else { area };
     let forma = if principal { &formas.botao_principal } else { &formas.botao };
     desenhar_forma_tingida(forma, area, 0.21 * area.h, 0.0, com_alfa(WHITE, alfa));
     let margem = 0.06 * area.w;
@@ -847,17 +868,20 @@ fn desenhar_topo(formas: &Formas, app: &App, tela: &TelaJogo) {
     let menu_aberto = app.folha().is_some_and(Folha::e_do_menu);
     for (area, aberto) in [(tela.botao_som, som_aberto), (tela.botao_menu, menu_aberto)] {
         let forma = if aberto { &formas.botao_icone_ativo } else { &formas.botao_icone };
+        let area = afundar(area);
         desenhar_vidro(forma, area, 0.316 * area.h);
     }
     let cor = if som_aberto { WHITE } else { cor_de(rgba(0xd7d5f8ff)) };
-    let icone = encolher(tela.botao_som, 0.26 * tela.botao_som.h);
+    let area = afundar(tela.botao_som);
+    let icone = encolher(area, 0.26 * area.h);
     if som_aberto {
         desenhar_xis(icone, cor);
     } else {
         desenhar_nota(icone, cor);
     }
     let cor = if menu_aberto { WHITE } else { cor_de(rgba(0xd7d5f8ff)) };
-    let icone = encolher(tela.botao_menu, 0.26 * tela.botao_menu.h);
+    let area = afundar(tela.botao_menu);
+    let icone = encolher(area, 0.26 * area.h);
     if menu_aberto {
         desenhar_xis(icone, cor);
     } else {
@@ -1028,6 +1052,7 @@ fn colunas_do_cartao_de_modo(area: Rect) -> (Rect, f32, f32) {
 /// tudo a 40% de opacidade.
 fn desenhar_botao_de_acao(formas: &Formas, area: Rect, rotulo: &str, icone: Icone, tamanho: f32, ativo: bool) {
     let alfa = if ativo { 1.0 } else { 0.4 };
+    let area = if ativo { afundar(area) } else { area };
     desenhar_forma_tingida(&formas.botao, area, 0.21 * area.h, 0.0, com_alfa(WHITE, alfa));
     let cor = com_alfa(cor_de(rgba(0xeeeaffff)), alfa);
     let lado = 0.36 * area.h;
@@ -1057,6 +1082,7 @@ fn desenhar_botao_de_acao(formas: &Formas, area: Rect, rotulo: &str, icone: Icon
 /// Um cartão de modo: a caixa do ícone à esquerda e, ao lado, o nome (negrito) e a frase (menor).
 /// `escolhido` troca o fundo e a borda pelos do modo em uso.
 fn desenhar_cartao_de_modo(formas: &Formas, area: Rect, icone: Icone, nome: &str, frase: &str, escolhido: bool) {
+    let area = afundar(area);
     let forma = if escolhido { &formas.modo_escolhido } else { &formas.modo };
     desenhar_vidro(forma, area, 0.28 * area.h);
     let (caixa, texto_x, largura) = colunas_do_cartao_de_modo(area);
@@ -1413,6 +1439,7 @@ fn desenhar_guia_de_respiracao(app: &App, tela: &TelaJogo) {
 /// cartão de fim de partida e a pergunta de novo jogo. Tudo vem do `App` (e do `Painel` que ele
 /// monta); aqui só se escolhe cor e posição.
 pub fn draw_jogo(app: &App, sprites: &Sprites, tela: &TelaJogo) {
+    AFUNDADO.set(app.botao_afundado());
     clear_background(FUNDO);
     desenhar_fundo(&sprites.formas);
     let painel = app.painel();
